@@ -130,7 +130,7 @@ These are implemented via a **plugin-based architecture**:
   align-items: center;
   justify-content: center;
   height: 100vh; /* full viewport height */
-  width: 100vw;  /* full viewport width */
+  width: 100vw; /* full viewport width */
 }
 ```
 
@@ -155,13 +155,13 @@ app/
   |-- gateway/          - gRPC edge gateway
   |-- agent/            - Agent orchestration service
   |-- proto/            - Protobuf contracts
-
-pnpm dev:agent
+  |-- provider/     - contains accessor to data including config
+    |--- ConfigProvider - pass all the dynamic / static configurations.
   |-- tokens/           - Design token source
   |-- themes/           - Compiled light/dark CSS
   |-- utilities/        - Token utility classes
 
-pnpm dev:renderer
+
   |-- sanitizer.ts      - HTML safety layer
   |-- validator.ts      - GCP validator
   |-- dom-renderer.ts   - DOM patch + mount logic
