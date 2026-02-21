@@ -1,0 +1,97 @@
+// Protobuf schema describing the canonical Agent input (AgentInput) used by
+// the Orchestrator Agent. This is the machine-readable input representation
+// the agent expects from the runtime/edge gateway.
+
+syntax = "proto3";
+package generativeux.agent;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "proto/gcp.proto"; // reuse Event where appropriate
+
+// Top-level input the Agent expects.
+message AgentInput {
+  string session_id = 1;
+  string trace_id = 2;
+  ConnectionMeta connection_meta = 3;
+  Auth auth = 4;
+  UserInput user_input = 5;
+  repeated generativeux.gcp.Event history = 6;
+  map<string, ComponentState> components_state = 7;
+  google.protobuf.Struct global_state = 8;
+  repeated ToolProvider tool_providers = 9;
+  map<string, google.protobuf.Value> tool_results = 10;
+  repeated string available_plugins = 11;
+  UIConstraints ui_constraints = 12;
+  SecurityPolicy security_policy = 13;
+  google.protobuf.Struct telemetry_settings = 14;
+  RetryPolicy retry_policy = 15;
+}
+
+message ConnectionMeta {
+  string platform = 1; // web | mobile | electron
+  string client_version = 2;
+  string locale = 3;
+  Viewport viewport = 4;
+  repeated string device_capabilities = 5;
+}
+
+message Viewport {
+  int32 w = 1;
+  int32 h = 2;
+}
+
+message Auth {
+  string token = 1; // short-lived token; avoid logging raw tokens
+  repeated string scopes = 2;
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+message UserInput {
+  enum InputType {
+    INPUT_UNKNOWN = 0;
+    VOICE = 1;
+    TEXT = 2;
+    GESTURE = 3;
+    TOUCH = 4;
+    SYSTEM = 5;
+  }
+  InputType type = 1;
+  string content = 2;
+  string input_id = 3;
+  google.protobuf.Timestamp timestamp = 4;
+  google.protobuf.Struct structured = 5; // optional structured payload
+}
+
+message ComponentState {
+  google.protobuf.Value value = 1;
+  bool dirty = 2;
+  int64 last_seq = 3;
+}
+
+message ToolProvider {
+  string name = 1;
+  string endpoint = 2;
+  google.protobuf.Struct auth = 3; // auth hints/credentials reference
+  int32 rate_limit_per_min = 4;
+}
+
+message UIConstraints {
+  int32 max_nodes = 1;
+  int32 max_nesting = 2;
+  repeated string allowed_tags = 3;
+  repeated string allowed_classes = 4;
+  int32 timeout_ms_for_updates = 5;
+}
+
+message SecurityPolicy {
+  repeated string forbidden_tags = 1;
+  repeated string allowed_attributes = 2;
+  repeated string csp_directives = 3;
+}
+
+message RetryPolicy {
+  int32 max_retries = 1;
+  int32 base_backoff_ms = 2;
+  repeated string retry_on = 3; // error codes or labels
+}

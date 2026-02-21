@@ -1,0 +1,153 @@
+// Canonical protobuf definitions for the Generative Component Protocol (GCP).
+// Location: docs/gcp.proto
+// Purpose: Define the machine-readable contract used between the Agent
+// Orchestrator and the HTML Runtime (renderer) for components, events,
+// plugin negotiation, streaming envelopes, acknowledgements, and errors.
+
+syntax = "proto3";
+package generativeux.gcp;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+// NOTE: Keep backwards-compatibility in mind. Add new fields at the end.
+
+// A single Generative Component payload. `html` MUST be sanitized by the
+// orchestrator before sending; the runtime MUST still re-validate.
+message GenerativeComponent {
+  string id = 1; // unique component id (data-ai-id)
+  string version = 2; // GCP schema version or component version
+  string html = 3; // sanitized HTML fragment (inner HTML)
+  map<string, google.protobuf.Value> metadata = 4; // accessibility, layout hints
+  repeated Resource resources = 5; // additional named assets (images, etc.)
+  repeated PluginRequirement plugins = 6; // requested plugin capabilities
+  int64 seq = 7; // sequence number for ordering patches
+}
+
+message Resource {
+  string name = 1;
+  string uri = 2;
+  string mime = 3;
+}
+
+enum CapabilityLevel {
+  CAP_UNKNOWN = 0;
+  CAP_OPTIONAL = 1;
+  CAP_REQUIRED = 2;
+}
+
+message PluginRequirement {
+  string name = 1; // e.g., "audio.capture", "camera"
+  map<string, google.protobuf.Value> params = 2; // capability-specific params
+  CapabilityLevel level = 3; // required vs optional
+}
+
+// ComponentPatch contains a compact description of DOM changes (logical ops).
+message ComponentPatch {
+  string component_id = 1;
+  repeated Operation ops = 2;
+  string version = 3; // optional component schema version
+}
+
+message Operation {
+  enum OpType {
+    INSERT = 0;
+    UPDATE = 1;
+    DELETE = 2;
+    REPLACE = 3;
+  }
+  OpType type = 1;
+  string selector = 2; // CSS-like selector or data-ai-id
+  string html = 3; // payload for insert/update/replace
+}
+
+// Canonical event model for runtime -> orchestrator events.
+message Event {
+  string id = 1; // unique event id
+  string session_id = 2;
+  string component_id = 3; // data-ai-id context (optional)
+  EventType type = 4;
+  google.protobuf.Struct payload = 5; // structured event data
+  google.protobuf.Timestamp timestamp = 6;
+  string trace_id = 7; // correlate across services
+  int64 seq = 8; // ordering
+}
+
+enum EventType {
+  ET_UNKNOWN = 0;
+  UI_ACTION = 1; // button clicks, taps
+  UI_INPUT = 2; // form input
+  AUDIO = 3; // audio capture/segments
+  PLUGIN = 4; // plugin-generated events
+  SYSTEM = 5; // lifecycle / heartbeat
+}
+
+message Ack {
+  string id = 1; // ack id
+  string ref_id = 2; // referenced envelope or event id
+  AckStatus status = 3;
+  string message = 4;
+}
+
+enum AckStatus { ACK_OK = 0; ACK_REJECT = 1; ACK_ERROR = 2; }
+
+message Error {
+  string id = 1;
+  ErrorCode code = 2;
+  string message = 3;
+  google.protobuf.Struct details = 4;
+}
+
+enum ErrorCode {
+  ERR_UNKNOWN = 0;
+  ERR_VALIDATION = 1; // validation or sanitizer rejection
+  ERR_AUTH = 2; // auth/permission failure
+  ERR_PLUGIN = 3; // plugin init or capability failure
+  ERR_RATE_LIMIT = 4;
+}
+
+message PluginInitRequest {
+  string id = 1;
+  string plugin_name = 2;
+  map<string, google.protobuf.Value> params = 3;
+  string session_id = 4;
+}
+
+message PluginInitResponse {
+  string id = 1; // mirrors request id
+  string plugin_name = 2;
+  bool success = 3;
+  Error error = 4; // optional
+}
+
+// Telemetry/observability envelope that agents or runtimes may emit.
+message Telemetry {
+  string session_id = 1;
+  string trace_id = 2;
+  map<string, google.protobuf.Value> metrics = 3; // simple key/value metrics
+  google.protobuf.Timestamp timestamp = 4;
+}
+
+// StreamEnvelope is the single envelope type used for bi-directional streaming.
+message StreamEnvelope {
+  oneof payload {
+    GenerativeComponent gc = 1;
+    ComponentPatch patch = 2;
+    Event event = 3;
+    Ack ack = 4;
+    Error error = 5;
+    PluginInitRequest plugin_init = 6;
+    PluginInitResponse plugin_init_resp = 7;
+    Telemetry telemetry = 8;
+  }
+  string session_id = 100;
+  string trace_id = 101;
+  int64 seq = 102; // incrementing per session
+}
+
+// The primary streaming RPC the orchestrator and runtime bind to.
+service Orchestrator {
+  // Bind establishes a bidirectional stream of StreamEnvelope messages.
+  // Implementations MUST honor `session_id` and `seq` ordering.
+  rpc Bind(stream StreamEnvelope) returns (stream StreamEnvelope);
+}
