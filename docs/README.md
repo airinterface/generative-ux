@@ -35,6 +35,57 @@ LLM + Tools
 
 **Note:** The Agent Orchestrator is responsible for converting LLM + Tools results into GCP-compliant Generative Components (GC). The renderer only receives validated, orchestrated GC payloads — not raw LLM output — to ensure safety, determinism, and observability.
 
+## 🗺️ Intent → UI Generation Flow
+
+The diagram below shows the end-to-end path from a user's intent (voice, text, or touch) all the way to a rendered, interactive UI component — and the feedback loop back to the agent.
+
+```mermaid
+flowchart TD
+    A["👤 User Intent\n(voice / text / touch / gesture)"]
+    B["🌐 HTML Runtime\n(Browser / Electron WebView)"]
+    C["🔀 Edge Gateway\n(HTTP/2 · gRPC)"]
+    D["🧠 Agent Orchestrator"]
+    E["🤖 LLM + Tools\n(intent parsing · data fetching)"]
+    F["📦 Generative Component spec\n(GCP-compliant HTML + metadata)"]
+    G["🔒 GCP Validator & Sanitizer\n(allowed tags · no inline JS · token classes)"]
+    H["🖥️ DOM Renderer\n(DomRenderer · ThemeRuntime)"]
+    I["🎨 Design Token Theming\n(light / dark CSS)"]
+    J["✅ Mounted UI Component\n(mount → hydrate → interactive)"]
+    K["📡 Event Bridge\n(unified interaction capture)"]
+
+    A -->|"AgentInput\n(session · intent · state)"| B
+    B -->|"gRPC stream"| C
+    C --> D
+    D -->|"query"| E
+    E -->|"intent · data · actions"| D
+    D -->|"synthesise GC spec"| F
+    F --> G
+    G -->|"StreamEnvelope.gc\n(validated payload)"| H
+    H --> I
+    I --> J
+    J -->|"user / plugin events\n(StreamEnvelope.event)"| K
+    K -->|"gRPC stream"| D
+
+    style A fill:#4A90D9,color:#fff
+    style J fill:#27AE60,color:#fff
+    style G fill:#E67E22,color:#fff
+    style D fill:#8E44AD,color:#fff
+```
+
+### Key steps
+
+| # | Step | Description |
+|---|------|-------------|
+| 1 | **User Intent** | Voice, text, touch, or gesture triggers an `AgentInput` message |
+| 2 | **Edge Gateway** | Routes the gRPC stream from the HTML runtime to the Agent Orchestrator |
+| 3 | **Agent Orchestrator** | Queries the LLM and tool providers to understand intent and fetch data |
+| 4 | **GC Synthesis** | Orchestrator builds a `GenerativeComponent` (GCP-compliant HTML + plugins) |
+| 5 | **Validate & Sanitize** | Server-side or runtime validator enforces allowed tags, no inline JS, token-only styles |
+| 6 | **DOM Renderer** | Mounts the validated HTML, applies design tokens, and activates required plugins |
+| 7 | **Interactive UI** | Component reaches the `mount → hydrate → interactive` lifecycle state |
+| 8 | **Event Bridge** | Captures all user/plugin events and streams them back to the Orchestrator |
+| 9 | **Feedback loop** | Orchestrator processes events and may emit `ComponentPatch` updates (repeat from step 4) |
+
 ### Lifecycle (Orchestration & Component)
 
 ```
