@@ -20,71 +20,84 @@ This system enables agents to generate interfaces safely, maintain full observab
 ## 🧱 Architecture Overview
 
 ```
-
 User (voice / touch / typing)
-↓
-HTML Runtime (Browser/Electron WebView)
-↓ gRPC streams
-Edge Gateway
-↓
-Agent Orchestrator
-↓
-LLM + Tools
-
+        ↓
+HTML Runtime (Browser / Electron WebView)          [CLIENT]
+        ↓  gRPC StreamEnvelope
+Edge Gateway                                       [TRANSPORT — relay only]
+        ↓  AgentInput
+┌──────────────────────────────────────────────┐   [SERVER]
+│                 Agent Router                 │
+│                                              │
+│  1. Input Agent          (normalize input)   │
+│        ↓                                     │
+│  2. Component Generator Agent  (LLM+Tools)   │
+│        ↓                                     │
+│  3. Design Theme Validator Agent (validate)  │
+│        ↓ PASS        ↓ FAIL                  │
+│   StreamEnvelope  ValidationFeedback         │
+│   → Gateway       → Generator (retry)        │
+└──────────────────────────────────────────────┘
+        ↓  StreamEnvelope.gc
+Edge Gateway → HTML Runtime
 ```
 
-**Note:** The Agent Orchestrator is responsible for converting LLM + Tools results into GCP-compliant Generative Components (GC). The renderer only receives validated, orchestrated GC payloads — not raw LLM output — to ensure safety, determinism, and observability.
+All agent logic runs **server-side**. The Edge Gateway and HTML Runtime are pure transport and rendering layers — they carry no business logic. The Agent Router is the single server-side entry point that sequences sub-agent calls for every user interaction. GC payloads are fully validated and sanitized on the backend before reaching the client.
 
-### Lifecycle (Orchestration & Component)
+### Lifecycle
 
 ```
-1. User input → Edge Gateway (gRPC stream) → Agent Orchestrator
-2. Orchestrator queries LLM + Tools for intent, data, and actions
-3. Orchestrator synthesizes a Generative Component (GC) specification
-4. GC spec → GCP validator & sanitizer (server or runtime)
-5. Validated GC → HTML Runtime (renderer) via secure stream
-6. Renderer mounts components (component lifecycle: mount → hydrate → active)
-7. Renderer initializes required plugins when components activate
-8. Event Bridge captures user/plugin events and streams them to the Orchestrator
-9. Orchestrator processes events, may produce GC updates → repeat from step 3
-10. When components are removed, renderer triggers dispose → plugin cleanup
+1.  User input → Edge Gateway (gRPC) → Agent Router
+2.  Agent Router → Input Agent: normalize raw input, build AgentInput
+3.  Agent Router → Component Generator Agent: call LLM + Tools → GC candidate
+4.  Agent Router → Design Theme Validator Agent: validate GC candidate
+5a. PASS → Agent Router emits StreamEnvelope.gc → Gateway → HTML Runtime
+5b. FAIL → Agent Router adds ValidationFeedback to AgentInput → repeat from step 3
+6.  HTML Runtime mounts component (mount → hydrate → active)
+7.  HTML Runtime initializes required plugins
+8.  Event Bridge captures user/plugin events → streams to Agent Router
+9.  Agent Router processes events → repeat from step 2
+10. On component disposal: HTML Runtime releases plugins and local state
 ```
 
-See protocol & lifecycle details in: [GenerativeComponentProtocol.md](./docs/GenerativeComponentProtocol.md) and [PluginBaseComponentArchitecture.md](./docs/PluginBaseComponentArchitecture.md).
+See protocol & lifecycle details in: [GenerativeComponentProtocol.md](./docs/GenerativeComponentProtocol.md), [PluginBaseComponentArchitecture.md](./docs/PluginBaseComponentArchitecture.md), and [OrchestratorAgent.md](./docs/OrchestratorAgent.md).
 
 ## 📁 Folder Structure
 
 ```
-
+[BACKEND SERVICE]
 /app
-/renderer              # HTML runtime host
-/electron              # Electron main process
-/gateway               # gRPC edge gateway
-/agent                 # Agent orchestration service
-/proto                 # Protobuf contracts
+  /gateway               # gRPC edge gateway — relay only
+  /agent
+    /router              # Agent Router — sequences sub-agent pipeline
+    /agents
+      input.agent.ts                # Input Agent: normalize user input → AgentInput
+      component-generator.agent.ts  # Component Generator Agent: LLM + Tools → GC candidate
+      design-validator.agent.ts     # Design Theme Validator Agent: validate GC candidate
+    /pipeline
+      sanitizer.ts       # HTML sanitizer — strips forbidden tags/attrs before GC delivery
+      gcp-validator.ts   # GCP contract validator — enforces proto rules server-side
+  /provider
+    ConfigProvider.ts      # Application config: env, endpoints, feature flags
+    DesignTokenProvider.ts # Design system registry: manifest, allowlist, CSS URLs
+  /proto                   # Protobuf contracts
 
-/design-system
-/tokens                # Design token source
-/themes                # Compiled light/dark CSS
-/utilities             # Token utility classes
-
+[CLIENT — render only]
 /html-runtime
-  |-- sanitizer.ts          # HTML safety layer
-  |-- validator.ts          # GCP validator
-  |-- DomRenderer.ts        # DOM patch + mount logic
-  |-- EventBridge.ts        # Unified interaction capture
-  |-- ThemeRuntime.ts       # Runtime theme switcher
+  |-- DomRenderer.ts     # Mount and patch GC into the DOM
+  |-- EventBridge.ts     # Capture user/plugin events → stream to backend
+  |-- ThemeRuntime.ts    # Toggle light/dark theme on #gc-root
+  |-- types.ts           # Shared types (DesignSystemManifest, etc.)
 
 /audio
-  |-- worklet/               # AudioWorklet capture
-  |-- vad/                   # Voice activity detection
-  |-- StreamClient.ts       # gRPC audio client
+  |-- worklet/           # AudioWorklet capture
+  |-- vad/               # Voice activity detection
+  |-- StreamClient.ts    # gRPC audio client
 
 /docs
-  |-- GenerativeComponentProtocol.md
-  |-- PluginBaseComponentArchitecture.md
-
 ```
+
+> **Design system**: Not part of this repository. Each consuming application builds and provides its own design system as a `DesignSystemManifest` registered with `DesignTokenProvider` at startup. See [docs/DesignTokens.md](./docs/DesignTokens.md) for the required structure, build pipeline, and token format.
 
 ## 🧩 Generative Component Protocol (GCP)
 

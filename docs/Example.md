@@ -10,6 +10,7 @@ Goal: capture a full date (year-month-day) and send an ISO-8601 date string to t
 
 AgentInput assumptions
 
+- intent.goal = `"capture birthday in ISO-8601"`
 - user_input.type = VOICE or TEXT
 - components_state may contain partial fields: `input_month`, `input_day`, `input_year`
 - available_plugins includes `audio.capture` for voice
@@ -57,6 +58,7 @@ Goal: obtain two numeric values and return their sum to the server.
 
 AgentInput assumptions
 
+- intent.goal = `"ask two numbers and add them"`
 - user_input.type = VOICE or TEXT
 - components_state keys: `num_1`, `num_2` for web inputs
 - available_plugins may include `audio.capture` for voice mode

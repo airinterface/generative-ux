@@ -294,27 +294,6 @@ The canonical protobuf schema for the Generative Component Protocol is available
 
 This file defines the machine-readable contract used between the Agent Orchestrator and the HTML Runtime, including messages for `GenerativeComponent`, `ComponentPatch`, `Event`, `StreamEnvelope`, plugin negotiation (`PluginInitRequest` / `PluginInitResponse`), acknowledgement (`Ack`), and `Error` codes. Use this `.proto` as the source of truth for implementation and code generation.
 
-### Protobuf messages for common orchestrator actions
-
-Below are the canonical protobuf messages (from `proto/gcp.proto`) that the agent and runtime should exchange for common operations.
-
-- Generate (agent → runtime):
-  - `StreamEnvelope` with `gc` (`GenerativeComponent`) — fields: `id`, `version`, `html` (sanitized fragment), `metadata`, `resources`, `plugins` (`PluginRequirement[]`), `seq`.
-  - For incremental updates use `StreamEnvelope` with `patch` (`ComponentPatch`) — `ops` contain `INSERT/UPDATE/REPLACE/DELETE` operations targeting `selector` (data-ai-id or CSS-like selector).
-
-- Register / negotiate plugin (agent ↔ runtime):
-  - Agent declares required plugins in `GenerativeComponent.plugins` (`PluginRequirement` entries).
-  - Runtime requests plugin init via `StreamEnvelope.plugin_init` (`PluginInitRequest`) — includes `plugin_name`, `params`, `session_id`.
-  - Runtime/host responds with `StreamEnvelope.plugin_init_resp` (`PluginInitResponse`) indicating `success` or returning an `Error`.
-
-- Output (runtime → agent):
-  - `StreamEnvelope` with `event` (`Event`) — fields: `id`, `session_id`, `component_id`, `type` (e.g. `UI_ACTION`, `UI_INPUT`, `AUDIO`, `PLUGIN`), `payload` (structured `google.protobuf.Struct`), `timestamp`, `seq`, `trace_id`.
-  - For delivery confirmations use `StreamEnvelope.ack` (`Ack`).
-  - For failures use `StreamEnvelope.error` (`Error`) with `ErrorCode` (e.g. `ERR_VALIDATION`, `ERR_PLUGIN`, `ERR_AUTH`).
-  - Observability data may be emitted via `StreamEnvelope.telemetry` (`Telemetry`).
-
-Use `StreamEnvelope.session_id`, `trace_id`, and `seq` across all messages for ordering and correlation.
-
 ---
 
 **This protocol ensures that even fully dynamic UI remains observable, secure, and controllable by the agent runtime.**

@@ -26,6 +26,11 @@ message AgentInput {
   SecurityPolicy security_policy = 13;
   google.protobuf.Struct telemetry_settings = 14;
   RetryPolicy retry_policy = 15;
+  // Present only on regeneration requests (Validator Agent returned FAIL).
+  ValidationFeedback validation_feedback = 16;
+  // Strongly-typed intent set by the client at session start.
+  // Supersedes any intent object placed in global_state.
+  Intent intent = 17;
 }
 
 message ConnectionMeta {
@@ -94,4 +99,54 @@ message RetryPolicy {
   int32 max_retries = 1;
   int32 base_backoff_ms = 2;
   repeated string retry_on = 3; // error codes or labels
+}
+
+// Structured feedback returned by the Design Theme Validator Agent when a
+// GenerativeComponent candidate fails validation. Included in AgentInput on
+// every regeneration attempt so the Component Generator Agent can correct the
+// component without repeating the same violations.
+message ValidationFeedback {
+  string component_id = 1;
+  int32 attempt = 2;       // which attempt this regeneration is (1-indexed)
+  int32 max_attempts = 3;  // after this many failures an ERR_VALIDATION is raised
+  repeated Violation violations = 4;
+  repeated string suggestions = 5; // free-text corrective hints from the validator
+}
+
+// A single rule violation found by the Design Theme Validator Agent.
+message Violation {
+  // One of: token | gcp | structure | accessibility | security | mobile
+  string category = 1;
+  // CSS selector or component path identifying the offending element.
+  string element_selector = 2;
+  string message = 3;
+  // One of: error | warning  (errors must be fixed; warnings should be fixed)
+  string severity = 4;
+}
+
+// High-level goal the client wants the agent to fulfil for this session.
+// Set once on the first AgentInput and threaded through subsequent requests.
+message Intent {
+  // Machine-readable goal identifier, e.g. "capture_birthday_iso8601",
+  // "collect_registration", "add_two_numbers".
+  string goal = 1;
+  // Human-readable description shown in logs and agent prompts.
+  string description = 2;
+  // Preferred input modality the agent should favour: audio | text | gesture.
+  string input_modality = 3;
+  // Expected return format for the primary output, e.g. "ISO-8601", "integer".
+  string return_format = 4;
+  // Ordered list of data fields the agent must collect to satisfy the intent.
+  repeated IntentField fields = 5;
+}
+
+// A single data field the agent must collect to fulfil an Intent.
+message IntentField {
+  // Snake-case key used in global_state.collected and data-ai-input attributes.
+  string name = 1;
+  // Display label for generated form elements.
+  string label = 2;
+  // HTML input type hint: text | email | tel | number | date | audio.
+  string type = 3;
+  bool required = 4;
 }
